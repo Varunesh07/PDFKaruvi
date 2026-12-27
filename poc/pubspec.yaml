@@ -1,0 +1,16 @@
+name: pdf_karuvi_poc
+description: Isolated Phase 0A proof of concept validating pdfrx_engine + PDFium, pdf, image, and archive.
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  pdfrx_engine: 0.11.1
+  pdfium_dart: 0.4.5
+  pdf: 3.14.0
+  image: 4.15.1
+  archive: 4.8.3
+  crypto: ^3.0.7
+  path: ^1.9.1
+  ffi: ^2.2.0
