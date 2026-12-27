@@ -57,7 +57,7 @@ jobs:
             echo "ERROR: All four Android release signing secrets must be configured before building a release APK."
             exit 1
           fi
-          echo "$KEYSTORE_B64" | base64 -d > android/upload-keystore.jks
+          echo "$KEYSTORE_B64" | base64 -d > android/app/upload-keystore.jks
           cat > android/key.properties <<EOF
           storePassword=$STORE_PASSWORD
           keyPassword=$KEY_PASSWORD
@@ -68,7 +68,7 @@ jobs:
       - run: flutter build apk --release --target-platform android-arm64
       - name: Clean up temporary signing files
         if: always()
-        run: rm -f android/upload-keystore.jks android/key.properties
+        run: rm -f android/app/upload-keystore.jks android/upload-keystore.jks android/key.properties
       - name: Verify native PDFium libraries, offline permissions, and release signature
         run: |
           APK="build/app/outputs/flutter-apk/app-release.apk"
