@@ -15,8 +15,23 @@ permissions:
   contents: write
 
 jobs:
+  analyze-and-test:
+    name: Analyze & Test (Ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+
   android:
-    name: Build Android ARM64 Release APK
+    name: Build & Verify Signed Android ARM64 APK
+    needs: [analyze-and-test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +46,7 @@ jobs:
           cache: true
       - name: Install Android NDK 28.2.13676358
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"
-      - name: Require release signing secrets for public release
+      - name: Require permanent release signing secrets
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -39,7 +54,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_B64" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$STORE_PASSWORD" ]; then
-            echo "ERROR: Release signing secrets are required before publishing a release APK."
+            echo "ERROR: All four Android release signing secrets must be configured before building a release APK."
             exit 1
           fi
           echo "$KEYSTORE_B64" | base64 -d > android/upload-keystore.jks
@@ -51,6 +66,30 @@ jobs:
           EOF
       - run: flutter pub get
       - run: flutter build apk --release --target-platform android-arm64
+      - name: Clean up temporary signing files
+        if: always()
+        run: rm -f android/upload-keystore.jks android/key.properties
+      - name: Verify native PDFium libraries, offline permissions, and release signature
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          echo "=== Native libraries ==="
+          unzip -l "$APK" | grep -E "lib/arm64-v8a/libpdfium\.so|lib/arm64-v8a/libpdfrx_pdfium_gate\.so|lib/arm64-v8a/libflutter\.so|lib/arm64-v8a/libapp\.so"
+          echo "=== Permissions ==="
+          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
+          PERMS=$("$AAPT2" dump permissions "$APK")
+          echo "$PERMS"
+          if echo "$PERMS" | grep -qE "INTERNET|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_MEDIA_"; then
+            echo "ERROR: Unexpected broad or network permission detected!"
+            exit 1
+          fi
+          echo "=== Release signature verification ==="
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          SIG_OUT=$("$APKSIGNER" verify --verbose --print-certs "$APK")
+          echo "$SIG_OUT"
+          if echo "$SIG_OUT" | grep -qi "CN=Android Debug"; then
+            echo "ERROR: APK is signed with a debug certificate! Refusing to publish."
+            exit 1
+          fi
       - name: Rename release APK
         run: |
           VER="${{ github.event.inputs.version || github.ref_name }}"
@@ -61,7 +100,8 @@ jobs:
           path: "PDFKaruvi-*-Android-arm64.apk"
 
   windows:
-    name: Build Windows x64 Installer & Portable ZIP
+    name: Build & Verify Windows x64 Release
+    needs: [analyze-and-test]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -79,6 +119,16 @@ jobs:
         run: choco install innosetup -y --no-progress
       - run: flutter pub get
       - run: flutter build windows --release
+      - name: Verify native PDFium and Flutter runtime files
+        shell: pwsh
+        run: |
+          $dir = "build\windows\x64\runner\Release"
+          if (-not (Test-Path "$dir\pdf_karuvi.exe")) { throw "Missing pdf_karuvi.exe" }
+          if (-not (Test-Path "$dir\flutter_windows.dll")) { throw "Missing flutter_windows.dll" }
+          if (-not (Test-Path "$dir\data\app.so")) { throw "Missing data\app.so" }
+          if (-not (Test-Path "$dir\pdfium.dll")) { throw "Missing pdfium.dll" }
+          if (-not (Test-Path "$dir\pdfrx_pdfium_gate.dll")) { throw "Missing pdfrx_pdfium_gate.dll" }
+          Get-ChildItem -Path $dir -Recurse -File | ForEach-Object { Write-Host ("{0,10}  {1}" -f $_.Length, $_.FullName) }
       - name: Package portable ZIP and Inno Setup installer
         shell: pwsh
         run: |
@@ -87,6 +137,7 @@ jobs:
           Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "PDFKaruvi-$ver-Windows-x64-Portable.zip" -Force
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$cleanVer" "scripts\pdf_karuvi.iss"
           Move-Item -Path "dist\PDF-Karuvi-setup.exe" -Destination "PDFKaruvi-$ver-Windows-x64-Setup.exe" -Force
+          Get-ChildItem "PDFKaruvi-$ver-Windows-x64-*" | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows
@@ -111,6 +162,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           draft: true
+          prerelease: false
+          name: "PDF Karuvi ${{ github.event.inputs.version || github.ref_name }}"
           tag_name: ${{ github.event.inputs.version || github.ref_name }}
           files: release_assets/*
           generate_release_notes: true

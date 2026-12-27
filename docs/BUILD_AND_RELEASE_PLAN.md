@@ -10,9 +10,9 @@
 ## 1. Release Artifacts & Naming
 
 ```text
-PDF-Karuvi-v1.0.0-android.apk
-PDF-Karuvi-v1.0.0-windows-x64-setup.exe
-PDF-Karuvi-v1.0.0-windows-x64-portable.zip
+PDFKaruvi-v1.0.0-Android-arm64.apk
+PDFKaruvi-v1.0.0-Windows-x64-Setup.exe
+PDFKaruvi-v1.0.0-Windows-x64-Portable.zip
 SHA256SUMS.txt
 ```
 
