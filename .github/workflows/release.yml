@@ -1,0 +1,116 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version tag (e.g., v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    name: Build Android ARM64 Release APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+          cache: true
+      - name: Install Android NDK 28.2.13676358
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"
+      - name: Decode optional signing keystore from secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/upload-keystore.jks
+            cat > android/key.properties <<EOF
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+          else
+            echo "No signing secrets configured; building with debug keystore."
+          fi
+      - run: flutter pub get
+      - run: flutter build apk --release --target-platform android-arm64
+      - name: Rename release APK
+        run: |
+          VER="${{ github.event.inputs.version || github.ref_name }}"
+          cp build/app/outputs/flutter-apk/app-release.apk "PDF-Karuvi-${VER}-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: "PDF-Karuvi-*-android.apk"
+
+  windows:
+    name: Build Windows x64 Installer & Portable ZIP
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+          cache: true
+      - name: Enable Windows Developer Mode
+        shell: pwsh
+        run: |
+          reg add "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /t REG_DWORD /f /v "AllowDevelopmentWithoutDevLicense" /d "1"
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Package portable ZIP and Inno Setup installer
+        shell: pwsh
+        run: |
+          $ver = "${{ github.event.inputs.version || github.ref_name }}"
+          $cleanVer = $ver.TrimStart('v')
+          Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "PDF-Karuvi-$ver-windows-x64-portable.zip" -Force
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$cleanVer" "scripts\pdf_karuvi.iss"
+          Move-Item -Path "dist\PDF-Karuvi-setup.exe" -Destination "PDF-Karuvi-$ver-windows-x64-setup.exe" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: |
+            PDF-Karuvi-*-windows-x64-portable.zip
+            PDF-Karuvi-*-windows-x64-setup.exe
+
+  draft-release:
+    name: Checksums & Draft GitHub Release
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: release_assets
+      - name: Generate SHA-256 checksums
+        run: |
+          cd release_assets
+          sha256sum PDF-Karuvi-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          tag_name: ${{ github.event.inputs.version || github.ref_name }}
+          files: release_assets/*
+          generate_release_notes: true

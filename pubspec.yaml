@@ -1,0 +1,54 @@
+name: pdf_karuvi
+description: "PDF Karuvi (PDF கருவி) — 100% offline cross-platform PDF toolkit for Windows and Android."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.11.1
+
+  # PDF engine & rendering (PDFium, MIT)
+  pdfrx: 3.9.1
+  pdfrx_engine: 0.11.1
+  pdfium_dart: 0.4.5
+
+  # Image-to-PDF generation & image decoding/encoding
+  pdf: 3.14.0
+  image: 4.15.1
+
+  # File import, export, directories, drag-and-drop, sharing, archives
+  file_picker: 13.6.3
+  path_provider: 2.1.7
+  # Pinned to 0.8.4 to avoid cross_file ^0.4.0 conflict with file_picker 13.6.3 & share_plus 13.3.1.
+  desktop_drop: 0.8.4
+  share_plus: 13.3.1
+  archive: 4.8.3
+
+  # State management & local preferences
+  flutter_riverpod: 3.5.0
+  shared_preferences: 2.5.6
+
+  # Utilities
+  path: 1.9.1
+  crypto: 3.0.8
+  open_filex: ^4.7.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/icons/
+    - assets/branding/
