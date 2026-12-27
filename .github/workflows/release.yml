@@ -64,6 +64,9 @@ jobs:
           keyAlias=$KEY_ALIAS
           storeFile=upload-keystore.jks
           EOF
+          test -s android/app/upload-keystore.jks || { echo "ERROR: Decoded keystore is missing or empty."; exit 1; }
+          test -s android/key.properties || { echo "ERROR: Signing config file is missing or empty."; exit 1; }
+          echo "Verified keystore file exists at android/app/upload-keystore.jks."
       - run: flutter pub get
       - run: flutter build apk --release --target-platform android-arm64
       - name: Clean up temporary signing files

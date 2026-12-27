@@ -38,28 +38,35 @@ jobs:
           cache: true
       - name: Install Android NDK 28.2.13676358
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"
-      - name: Configure optional release keystore from secrets
+      - name: Configure signing (optional in CI, debug test signing when secrets absent)
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > android/upload-keystore.jks
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ] && [ -n "$STORE_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/app/upload-keystore.jks
             cat > android/key.properties <<EOF
           storePassword=$STORE_PASSWORD
           keyPassword=$KEY_PASSWORD
           keyAlias=$KEY_ALIAS
           storeFile=upload-keystore.jks
           EOF
+            test -s android/app/upload-keystore.jks || { echo "ERROR: Decoded keystore is missing or empty."; exit 1; }
+            test -s android/key.properties || { echo "ERROR: Signing config file is missing or empty."; exit 1; }
+            echo "Verified keystore file exists at android/app/upload-keystore.jks."
             echo "SIGNING_MODE=release" >> "$GITHUB_ENV"
           else
-            echo "SIGNING_MODE=debug-personal-test" >> "$GITHUB_ENV"
-            echo "::notice::ANDROID_KEYSTORE_BASE64 secret not set; APK is debug-signed for personal testing only."
+            rm -f android/app/upload-keystore.jks android/upload-keystore.jks android/key.properties
+            echo "SIGNING_MODE=debug-ci-test" >> "$GITHUB_ENV"
+            echo "::notice::Production signing secrets not all available; using debug test signing for CI verification only."
           fi
       - run: flutter pub get
       - run: flutter build apk --release --target-platform android-arm64
+      - name: Clean up temporary signing files
+        if: always()
+        run: rm -f android/app/upload-keystore.jks android/upload-keystore.jks android/key.properties
       - name: Verify native PDFium libraries and offline permissions
         run: |
           APK="build/app/outputs/flutter-apk/app-release.apk"
