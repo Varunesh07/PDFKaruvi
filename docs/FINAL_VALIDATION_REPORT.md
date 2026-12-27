@@ -1,145 +1,147 @@
 # Final Implementation & Validation Report — PDF Karuvi (PDF கருவி)
 
-**Version:** `v1.0.0` (Release Preparation — **not yet published**)  
+**Version:** `v1.0.0` (Pre-Release Personal Testing — **no tag or GitHub Release published**)  
 **Application Name:** PDF Karuvi (`PDF கருவி`)  
 **Tagline:** Organize. Convert. Done.  
 **Android Application ID:** `com.varunesh.pdfkaruvi`  
-**Repository:** `Varunesh07/PDFKaruvi`  
-**Report Date:** 2026-12-26
+**Repository:** `https://github.com/Varunesh07/PDFKaruvi` (`PRIVATE`)  
+**Verified CI Run:** https://github.com/Varunesh07/PDFKaruvi/actions/runs/52059192686 (commit `5ca723f`)  
+**Report Date:** 2026-12-27
 
 ---
 
 ## 1. Executive Summary
 
-All **eight approved tools** have been implemented in a single shared Flutter/Dart codebase targeting **Windows 10/11 (x64)** and **Android (ARM64, API 24+)**, strictly honoring the 100% offline, zero-backend, zero-telemetry, zero-extra-feature scope.
+PDF Karuvi implements strictly the **eight approved PDF tools** in a single shared Flutter/Dart codebase targeting **Windows 10/11 (x64)** and **Android (ARM64, API 24+)**, with zero network permissions, zero backend, zero telemetry, and zero out-of-scope features.
 
-- **Static analysis:** `flutter analyze --no-fatal-infos` exited `0` (0 errors, 0 warnings; 22 info-level hints, mostly Flutter `3.50.0`'s new `material_ui` import deprecation).
-- **Automated tests:** `20/20` tests **PASSED** (14 unit, 3 widget, 3 integration/fidelity/regression).
-- **Android ARM64 release APK:** **BUILT & INSPECTED** (`32.1 MB` / `31 MiB`, `com.varunesh.pdfkaruvi`, zero `INTERNET`/storage/media permissions, `libpdfium.so` + `libpdfrx_pdfium_gate.so` verified inside).
-- **Windows x64 release build & installer:** **Configured & CI-ready** (`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/pdf_karuvi.iss`). **Actual execution remains Pending** (no Windows host in this Linux VM).
-- **Physical device / emulator runtime testing:** **Pending** (no Android emulator/AVD or physical Windows/Android device attached in this environment).
+All four GitHub Actions CI jobs **passed on the first run**:
+- `Analyze & Test (Ubuntu)` — **PASS** (`2m10s`)
+- `Build Windows x64 Installer & Portable ZIP` — **PASS** (`7m57s`)
+- `Build Android ARM64 APK` — **PASS** (`10m41s`)
+- `Generate SHA-256 Checksums` — **PASS** (`8s`)
 
----
-
-## 2. Strict Scope Compliance (Exactly 8 Tools)
-
-| # | Category | Tool | Screen | Core Service |
-|---|----------|------|--------|--------------|
-| 1 | Organize PDF | Merge PDF | [merge_pdf_screen.dart](file:///home/antigravity/Varunesh07/PDFKaruvi/lib/features/merge_pdf/merge_pdf_screen.dart) | `PdfEngineService.exportFromPaths()` |
-| 2 | Organize PDF | Split PDF | [split_pdf_screen.dart](file:///home/antigravity/Varunesh07/PDFKaruvi/lib/features/split_pdf/split_pdf_screen.dart) | `PdfEngineService.exportPagePlan()` + `ZipArchiveService` |
-| 3 | Organize PDF | Extract Pages | [extract_pages_screen.dart](file:///home/antigravity/Varunesh07/PDFKaruvi/lib/features/extract_pages/extract_pages_screen.dart) | `PdfEngineService.exportPagePlan()` |
-| 4 | Organize PDF | Remove Pages | [remove_pages_screen.dart](file:///home/antigravity/Varunesh07/PDFKaruvi/lib/features/remove_pages/remove_pages_screen.dart) | `PdfEngineService.exportPagePlan()` |
-| 5 | Organize PDF | Reorder Pages | [reorder_pages_screen.dart](file:///home/antigravity/Varunesh07/PDFKaruvi/lib/features/reorder_pages/reorder_pages_screen.dart) | `PdfEngineService.exportPagePlan()` |
-| 6 | Organize PDF | Rotate Pages | [rotate_pages_screen.dart](file:///home/antigravity/Varunesh07/PDFKaruvi/lib/features/rotate_pages/rotate_pages_screen.dart) | `PdfEngineService.exportPagePlan()` (`rotatedBy`) |
-| 7 | Convert PDF | Image to PDF | [image_to_pdf_screen.dart](file:///home/antigravity/Varunesh07/PDFKaruvi/lib/features/image_to_pdf/image_to_pdf_screen.dart) | `ImageToPdfService` (`image` + `pdf`) |
-| 8 | Convert PDF | PDF to Image | [pdf_to_image_screen.dart](file:///home/antigravity/Varunesh07/PDFKaruvi/lib/features/pdf_to_image/pdf_to_image_screen.dart) | `PdfToImageService` (`pdfrx_engine` + `image` + `archive`) |
-
-Confirmed absent: compression, OCR, AI, scanning, authentication, databases, cloud storage, telemetry, ads, or extra utilities.
+Physical device testing on **Vivo V40 (Android)** and **Windows 10 laptop** remains **Pending** until you install and verify the artifacts below.
 
 ---
 
-## 3. Approved Technical Decisions & Verification
+## 2. Commit History & Naming
 
-| Decision | Status | Verification Evidence |
-|----------|--------|-----------------------|
-| `pdfrx 3.9.1` / `pdfrx_engine 0.11.1` / `pdfium_dart 0.4.5` | Implemented & pinned | Verified in `pubspec.yaml` + committed `pubspec.lock` |
-| `pdf 3.14.0` + `image 4.15.1` for Image-to-PDF | Implemented & pinned | JPG, EXIF-90 bake, lossless PNG alpha, WebP tested |
-| Pin `desktop_drop: 0.8.4` (`cross_file` conflict) | Implemented & pinned | Resolves cleanly with `file_picker 13.6.3` & `share_plus 13.3.1` |
-| Always use `PdfDocument.createNew()` for structural exports | Implemented + **regression tested** | Test reproduces upstream `pdfrx_engine 0.11.1` bug (`5/4` pages) and proves `PdfEngineService` yields exact `4` pages |
-| Post-write PDF validation before finalizing | Implemented | `verifyPdfPageCount()` reopens output and checks count |
-| Handle PDFium `BGRA8888` pixel buffer | Implemented | `img.ChannelOrder.bgra` in `PdfEngineService` |
-| Preserve original inputs (no in-place overwrites) | Implemented & verified | Overwrite guard + SHA-256 checksums unchanged across tests |
-| 100% offline runtime | **OS-enforced & verified** | `aapt2 dump permissions` shows zero `INTERNET` / storage / media permissions |
+```text
+5ca723f Add form and metadata warnings and prepare CI release artifacts
+a59ac2e Implement PDF Karuvi
+29ce5a8 Add project documentation and proof of concept
+```
+
+Both initial local commits were verified unpushed before renaming; tree hashes stayed identical. No force-push was performed.
 
 ---
 
-## 4. Test Execution Matrix (Clearly Distinguished Tiers)
+## 3. Code Review & Improvements Completed
 
-| Test Suite / Check | Tier | Result | Notes |
-|--------------------|------|--------|-------|
-| `flutter analyze --no-fatal-infos` | Static Analysis | **PASS** | `0` errors, `0` warnings, `22` info hints |
-| `test/unit/core_utils_test.dart` | Automated Unit | **PASS (`14/14`)** | Range parsing, Tamil/Windows naming, layout math, LRU cache, rotation math, formatters, error mapping |
-| `test/widget_test.dart` | Automated Widget | **PASS (`3/3`)** | Desktop `1280×800` (8 tools), Mobile `390×844` (0 overflow after AppBar fix), Settings dark theme toggle |
-| `test/integration/pdf_fidelity_and_regression_test.dart` | Automated Engine Integration (Linux x64 Dart VM) | **PASS (`3/3`)** | Regression test (`5` vs `4` trailing-delete bug), rich fidelity suite, full 8-op end-to-end + Tamil Unicode + corrupt PDF + SHA-256 + temp cleanup |
-| Android ARM64 Release APK Build & Inspection | Build Verification | **PASS** | `32.1 MB`, NDK `28.2.13676358`, `compileSdk 36`, `minSdk 24`, zero broad/network permissions, `libpdfium.so` packaged |
-| Windows x64 Release Build & Installer | Build Verification | **Pending** | Workflows & Inno Setup script prepared; requires Windows host / GitHub Actions `windows-latest` runner |
-| Signed PDF positive check (`sigCount > 0`) | Automated Integration | **Pending** | Binding `FPDF_GetSignatureCount` verified returning `0`; test with a genuinely signed fixture when available |
-| Password-protected PDF interactive open | Manual / Integration | **Pending** | `passwordProvider` UI & transient-memory contract implemented; test with encrypted fixture on target device |
+- **Resource safety:** Wrapped `showPdfPagePreviewDialog` in `try/finally { await doc.dispose(); }` to prevent native handle leaks; removed duplicate `sink.close()` inside `FileAccessService._pickWithExtensions`.
+- **Overwrite safety:** Added `FileAccessService.findExistingFiles()` and batch overwrite confirmation prompts for `Split PDF` and `PDF to Image` folder exports.
+- **Cancellation UX:** Added `showInfoSnackBar` / `showFailureOrCancelSnackBar` so user-initiated export cancellations display a neutral notice instead of a red error bar.
+- **Post-export flexibility:** Added **Save As…** (`FilePicker.saveFileFromStream`) on `ExportSuccessScreen` alongside **Open File**, **Open Folder** (Windows), and **Share** (Android).
+- **Oversized page DPI warning:** Surfaced `ExportResult.notes` on `ExportSuccessScreen` whenever `PdfToImageService` clamps an extreme page edge to `6000 px`.
+- **PDF fidelity warnings:** Added `FPDF_GetFormType` (AcroForm/XFA) and read-only `FPDF_GetMetaText` (`Title`, `Author`, `Subject`, `Keywords`) detection in `PdfEngineService`, unified into `DocumentFidelityNoticeBanner` across all 6 PDF organization tools (warns on signatures, interactive forms, bookmarks/outlines, and document metadata).
+- **Metadata writer & XObject duplication investigation:**
+  - PDFium exposes read-only `FPDF_GetMetaText` with no metadata writer C API, so metadata cannot be safely written back with PDFium alone.
+  - Shared image XObject duplication occurs because `pdfrx_engine` imports pages one at a time (`FPDF_ImportPagesByIndex(..., count=1)`). Per instructions, no compression, rasterization, or second engine was added; the limitation is documented honestly.
+- **Analyzer info hints reviewed:** `flutter analyze --no-fatal-infos` passes with `0` errors and `0` warnings. The 20 `package:flutter/material.dart` deprecation hints (Flutter `3.50.0` → `package:material_ui/material_ui.dart`) were intentionally left as-is to avoid adding `cupertino_ui` as a new direct dependency before release; the 2 `prefer_initializing_formals` hints are harmless constructor-API choices (`{required PdfEngineService pdfEngine}`).
+
+---
+
+## 4. Test & Build Validation Matrix
+
+| Check | Tier | Status | Details |
+|-------|------|--------|---------|
+| `flutter analyze --no-fatal-infos` | Static Analysis | **PASS** | `0` errors, `0` warnings, `22` info hints (local + CI) |
+| `test/unit/core_utils_test.dart` | Automated Unit | **PASS (`14/14`)** | Range parser, Tamil/Windows naming, layout math, LRU cache, rotation, formatters, error mapping |
+| `test/widget_test.dart` | Automated Widget | **PASS (`3/3`)** | Desktop `1280×800` (8 tools), mobile `390×844` (0 overflow), Settings dark theme |
+| `test/integration/pdf_fidelity_and_regression_test.dart` | Automated Engine Integration | **PASS (`3/3`)** | Trailing-page deletion regression (`5` vs `4`), rich fidelity test (incl. `hasFormFields`, `hasMetadata`, `hasOutline`), all 8 ops end-to-end + Tamil Unicode + corrupt PDF + SHA-256 + temp cleanup |
+| Android ARM64 Release APK | CI Build Verification | **PASS** | Built on `ubuntu-latest` (NDK `28.2.13676358`, `compileSdk 36`, `minSdk 24`); `libpdfium.so` & `libpdfrx_pdfium_gate.so` verified; **zero** `INTERNET`/storage/media permissions |
+| Windows x64 Release, Installer & Portable ZIP | CI Build Verification | **PASS** | Built on `windows-latest` with Developer Mode + Inno Setup 6; all DLLs verified |
 | Android Emulator Test | Emulator | **Pending** | No AVD configured in sandbox |
-| Android ARM64 Physical Device Runtime | Physical Device | **Pending** | No device attached; required before public `v1.0.0` release |
-| Windows 10/11 x64 Physical Runtime | Physical Device | **Pending** | Required before public `v1.0.0` release |
+| Physical Android Device (Vivo V40) | Physical Device | **Pending** | Awaiting your manual test |
+| Physical Windows 10 Laptop | Physical Device | **Pending** | Awaiting your manual test |
+| Positive signed-PDF test (`sigCount > 0`) | Manual / Integration | **Pending** | Binding returns `0` on unsigned fixture; test with a signed PDF |
+| Encrypted PDF interactive open | Manual / Integration | **Pending** | Test on Vivo V40 / Windows 10 |
 
 ---
 
-## 5. PDF Structural Preservation & Fidelity Findings (Empirically Measured)
-
-Tested via [pdf_fidelity_and_regression_test.dart](file:///home/antigravity/Varunesh07/PDFKaruvi/test/integration/pdf_fidelity_and_regression_test.dart) against a synthetic 5-page fixture containing metadata, outlines/bookmarks, URI hyperlinks, sticky-note annotation, interactive AcroForm text field, mixed dimensions/orientations, embedded fonts, vector shapes, and transparent PNG:
+## 5. PDF Structural Preservation Matrix (Verified Empirically)
 
 | Property | Source | After `createNew()` Export | Status |
 |----------|--------|----------------------------|--------|
-| Page count | `5` | `5` | **Preserved** |
-| Selectable text / embedded fonts | Present | Present | **Preserved** (not rasterized) |
-| Vector graphics & transparent PNG | Present | Present | **Preserved** |
-| Mixed page dimensions & orientations | A4, Letter-L, A3, Letter | A4 (`595×842`), Letter-L rot `+90°` → effective `612×792`, A3 (`842×1191`) | **Preserved** |
+| Page count, order, mixed sizes & orientations | `5p` mixed | `5p` (A4, Letter-L rot `+90°` → `612×792`, A3) | **Preserved** |
+| Selectable text, embedded fonts, vectors, transparent PNG | Present | Present | **Preserved** |
 | Lossless rotation (`+90°` CW) | `0°` | `90°` | **Preserved** |
 | Hyperlinks (URI links) | `3` | `3` | **Preserved** |
 | Page-level annotations & widget rects | `3` | `3` | **Preserved** |
-| Bookmarks / outlines (`/Outlines`) | `true` | `false` | **Lost** *(UI warns via `OutlineNoticeBanner`)* |
-| Catalog metadata (`/Title`, `/Author`) | `true` | `false` | **Lost** *(clean fresh document)* |
-| Catalog interactive form tree (`/AcroForm`) | `true` | `false` | **Lost** *(page widgets remain as static annots)* |
-| Digital signatures | N/A | Invalidated if modified | **Warned** *(UI warns via `SignatureWarningBanner`)* |
+| Bookmarks / outlines (`/Outlines`) | `true` | `false` | **Lost (UI warns)** |
+| Document metadata (`Title`, `Author`, `Subject`, `Keywords`) | `Title` + `Author` | `null` | **Lost (UI warns)** |
+| Interactive form tree (`/AcroForm`) | `AcroForm` | `null` | **Lost (UI warns)** |
+| Digital signatures | N/A | Invalidated if modified | **Warned (UI warns)** |
 
-**Additional engine finding (image-heavy PDF):** On a 50-page synthetic PDF reusing one shared `640×480` JPEG XObject across every page, input size was `40,449 B` and `createNew()` output size was `1,182,211 B` (~`23 KB/page`), indicating `FPDF_ImportPages` duplicates shared image XObjects per imported page. Documented in [RISKS_AND_LIMITATIONS.md](file:///home/antigravity/Varunesh07/PDFKaruvi/docs/RISKS_AND_LIMITATIONS.md).
-
----
-
-## 6. Android ARM64 Release APK Inspection
-
-- **File:** `build/app/outputs/flutter-apk/app-release.apk` (gitignored, intended release name: `PDF-Karuvi-v1.0.0-android.apk`)
-- **Size:** `32.1 MB` (`31 MiB`)
-- **SHA-256:** `cc2a2d87980b566268011f05b9647fefc957b2561a1b4e91fd58dc432a9b0267`
-- **Package:** `com.varunesh.pdfkaruvi`, `versionCode=1`, `versionName=1.0.0`, `minSdk=24`, `targetSdk=36`, `compileSdk=36`
-- **NDK:** `28.2.13676358`
-- **Signing:** Debug keystore (no release keystore present; release workflow accepts secrets via GitHub Actions).
-- **Permissions (`aapt2 dump permissions`):**
-  - `com.varunesh.pdfkaruvi.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` **only**
-  - Confirmed **removed**: `INTERNET`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO`
-- **Key native libraries (`arm64-v8a`):**
-  - `lib/arm64-v8a/libpdfium.so` (`6,598,376 B`)
-  - `lib/arm64-v8a/libpdfrx_pdfium_gate.so` (`8,968 B`)
-  - `lib/arm64-v8a/libapp.so` (`8,913,880 B`)
-  - `lib/arm64-v8a/libflutter.so` (`11,346,352 B`)
-- **Minor observation:** Tiny orphan `libdartjni.so` / `libdatastore_shared_counter.so` (~`212 KB` total) from transitive AndroidX/JNI AARs are still merged under `armeabi-v7a/` and `x86_64/` despite `abiFilters += ["arm64-v8a"]`. Does not affect ARM64 execution; flagged as a minor future Gradle `packaging.jniLibs.excludes` cleanup.
-- **Build-time warning:** `desktop_drop 0.8.4` applies the legacy Kotlin Gradle Plugin (KGP), which Flutter warns may fail in a future major release. Currently required to avoid `cross_file ^0.4.0` conflict with `file_picker 13.6.3` / `share_plus 13.3.1`.
-- **Note on build environment:** `repo.maven.apache.org` returned HTTP `429` rate limits from the shared sandbox egress IP; builds succeeded cleanly using Google's official Maven Central GCS mirror via a temporary Gradle init script (deleted after build; not committed to the repo).
+Shared XObject image streams duplicate per imported page during `FPDF_ImportPagesByIndex` (`50p` image-heavy synthetic fixture reusing one `640×480` JPEG grew from `40,449 B` to `1,182,211 B`).
 
 ---
 
-## 7. Preliminary Large-Document Timing Observations (Linux x64, Dart VM JIT)
+## 6. Verified Distributable Test Artifacts (CI Run `52059192686`)
 
-> **Important:** Measured with `dart run` (JIT) on Linux x64 via [poc/bin/large_doc_check.dart](file:///home/antigravity/Varunesh07/PDFKaruvi/poc/bin/large_doc_check.dart). These are **NOT** final Windows or Android AOT release performance benchmarks.
+Download from **GitHub Actions** (30-day retention, requires signing in to `Varunesh07`):  
+https://github.com/Varunesh07/PDFKaruvi/actions/runs/52059192686
 
-| Synthetic Fixture | Input Size | Output Size | Open | `createNew` + Reverse + Rotate + `saveTo` | Render 1p @ 150 DPI | Verified |
-|-------------------|------------|-------------|------|-------------------------------------------|---------------------|----------|
-| `10p` text+vector | `7,193 B` | `20,439 B` | `28 ms` | `37 ms` | `13 ms` | `true` |
-| `100p` text+vector | `55,975 B` | `201,296 B` | `6 ms` | `53 ms` | `5 ms` | `true` |
-| `500p` text+vector | `274,181 B` | `1,008,079 B` | `21 ms` | `226 ms` | `9 ms` | `true` |
-| `50p` image-heavy (`640×480` JPG) | `40,449 B` | `1,182,211 B` | `3 ms` | `28 ms` | `8 ms` | `true` |
+| Artifact | Download URL | Raw SHA-256 (`SHA256SUMS.txt`) |
+|----------|--------------|--------------------------------|
+| `PDFKaruvi-v1.0.0-Android-arm64.apk` *(debug-signed personal test build)* | https://github.com/Varunesh07/PDFKaruvi/actions/runs/52059192686/artifacts/17956580219 | `0f0d111d1493c07c1e63fb774927db886c92d4e97078d462279bae7546392dee` |
+| `PDFKaruvi-v1.0.0-Windows-x64-Portable.zip` (`17,941,366 B`) | https://github.com/Varunesh07/PDFKaruvi/actions/runs/52059192686/artifacts/17955088654 | `c85dba06559ecd542d21009d20fbef84a336a253e93e16979f03d0aedd889ddf` |
+| `PDFKaruvi-v1.0.0-Windows-x64-Setup.exe` (`14,688,514 B`) | https://github.com/Varunesh07/PDFKaruvi/actions/runs/52059192686/artifacts/17956255163 | `4b71529eaef17416c843245d761d3fcdb20953dd6db34e22cfe3c86ab4e94923` |
+| `SHA256SUMS.txt` | https://github.com/Varunesh07/PDFKaruvi/actions/runs/52059192686/artifacts/17955804423 | — |
+
+### Verified Native Libraries
+
+**Android ARM64 APK (`lib/arm64-v8a/`):**
+- `libpdfium.so` (`6,598,376 B`)
+- `libpdfrx_pdfium_gate.so` (`8,968 B`)
+- `libflutter.so` (`11,346,352 B`)
+- `libapp.so` (`8,913,880 B`)
+- Permissions verified: **no** `INTERNET`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`, or `READ_MEDIA_*` permissions.
+
+**Windows x64 Release Bundle:**
+- `pdf_karuvi.exe` (`74,240 B`)
+- `flutter_windows.dll` (`21,332,480 B`)
+- `pdfium.dll` (`7,586,816 B`)
+- `pdfrx_pdfium_gate.dll` (`107,008 B`)
+- `desktop_drop_plugin.dll`, `share_plus_plugin.dll`, `url_launcher_windows_plugin.dll`, `dartjni.dll`
+- `data\app.so` (`10,404,824 B`), `data\icudtl.dat` (`864,880 B`), icons, fonts, shaders.
+
+*(Windows users do not need Flutter, Dart, or dev tools installed. If a stripped Windows 10 install ever reports a missing `vcruntime140.dll`, install the official Microsoft Visual C++ Redistributable x64.)*
 
 ---
 
-## 8. Release Readiness Checklist (Before Publishing `v1.0.0`)
+## 7. Android Release Signing (Required Before Public Release)
 
-- [x] Exactly 8 tools implemented, zero scope creep
-- [x] `flutter analyze --no-fatal-infos` clean (0 errors, 0 warnings)
-- [x] All 20 automated unit, widget, integration, fidelity, and regression tests pass
-- [x] Android ARM64 APK builds cleanly with `libpdfium.so` & zero network/broad storage permissions
-- [x] GitHub Actions CI & draft release workflows created (`.github/workflows/ci.yml`, `release.yml`)
-- [x] Inno Setup Windows installer script created (`scripts/pdf_karuvi.iss`)
-- [x] `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `CHANGELOG.md`, and `docs/` complete
-- [x] `pubspec.lock` tracked; build artifacts, keystores, and release binaries excluded in `.gitignore`
-- [ ] Run CI on GitHub Actions to produce Windows x64 release build, installer, and portable ZIP
-- [ ] Capture actual screenshots from Windows desktop & Android device for `README.md`
-- [ ] Manual end-to-end verification of all 8 tools on physical Android ARM64 device & Windows 10/11 x64 PC (including offline airplane-mode check, encrypted PDF, signed PDF, and Android share-sheet)
-- [ ] Configure Android release signing keystore in GitHub Secrets (if distributing publicly signed APK)
-- [ ] Explicit user approval before publishing any GitHub Release
+The current CI APK is **debug-signed for personal testing only** (because `ANDROID_KEYSTORE_BASE64` secret is not configured yet). The public release workflow (`.github/workflows/release.yml`) **intentionally fails** if signing secrets are missing so a debug-signed APK cannot be published as `v1.0.0`.
+
+To enable persistent release signing later:
+1. Generate a keystore locally (never commit it):
+   ```bash
+   keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias pdfkaruvi
+   ```
+2. Base64-encode `upload-keystore.jks` and add these 4 GitHub repository secrets (**Settings → Secrets and variables → Actions**):
+   - `ANDROID_KEYSTORE_BASE64`
+   - `ANDROID_KEY_ALIAS` (`pdfkaruvi`)
+   - `ANDROID_KEY_PASSWORD`
+   - `ANDROID_STORE_PASSWORD`
+3. Back up `upload-keystore.jks` and its passwords safely offline (needed for all future APK upgrades).
+
+---
+
+## 8. Release Gate Status
+
+- Source code pushed to `main`: **YES** (`Varunesh07/PDFKaruvi`)
+- Repository visibility changed: **NO** (remains `PRIVATE`)
+- Git tag created: **NO**
+- GitHub Release published: **NO**
+- Waiting for: manual testing feedback from **Vivo V40** and **Windows 10 laptop**, Android release signing secrets (if publishing signed APK), and explicit approval to release `v1.0.0`.

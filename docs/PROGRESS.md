@@ -1,7 +1,7 @@
 # Implementation Progress — PDF Karuvi (PDF கருவி)
 
-**Updated:** 2026-12-26  
-**Status:** Phases 1–6 implemented; hardened ARM64 APK verified (`32.1 MB`, zero broad/network permissions, SHA-256 `cc2a2d87...`); Windows x64 build & physical device runtime tests pending external hardware/CI.
+**Updated:** 2026-12-27  
+**Status:** All 4 CI jobs GREEN (`52059192686`); Android ARM64 APK, Windows x64 Installer & Portable ZIP, and `SHA256SUMS.txt` ready for personal testing on Vivo V40 & Windows 10. No tag or GitHub Release published.
 
 ---
 
