@@ -1,7 +1,7 @@
 # Implementation Progress — PDF Karuvi (PDF கருவி)
 
 **Updated:** 2026-12-27  
-**Status:** All 4 CI jobs GREEN (`52059192686`); Android ARM64 APK, Windows x64 Installer & Portable ZIP, and `SHA256SUMS.txt` ready for personal testing on Vivo V40 & Windows 10. No tag or GitHub Release published.
+**Status:** Official stable release **`v1.0.0` PUBLISHED** on public repository `https://github.com/Varunesh07/PDFKaruvi` (`release` run `52069756406`, `publish` run `52070903078`). All live links, checksums, production Android signature (`RSA 4096-bit`, `v2`), offline permissions, and Windows PDFium DLLs verified.
 
 ---
 
