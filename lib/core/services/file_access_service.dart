@@ -78,7 +78,6 @@ class FileAccessService {
         await sink.flush();
         resolvedPaths.add(target.path);
       } catch (e) {
-        await sink.close();
         if (await target.exists()) {
           try {
             await target.delete();
@@ -234,6 +233,17 @@ class FileAccessService {
 
   /// Checks whether a file already exists at [targetPath].
   Future<bool> fileExists(String targetPath) => File(targetPath).exists();
+
+  /// Returns paths from [targets] that already exist on disk.
+  Future<List<String>> findExistingFiles(Iterable<String> targets) async {
+    final existing = <String>[];
+    for (final path in targets) {
+      if (await File(path).exists()) {
+        existing.add(path);
+      }
+    }
+    return existing;
+  }
 
   /// Opens an exported file using the system default handler.
   Future<bool> openFile(String path) async {

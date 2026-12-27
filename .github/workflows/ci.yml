@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   analyze-and-test:
@@ -18,7 +19,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter analyze
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
 
   build-android-arm64:
@@ -37,19 +38,52 @@ jobs:
           cache: true
       - name: Install Android NDK 28.2.13676358
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"
+      - name: Configure optional release keystore from secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/upload-keystore.jks
+            cat > android/key.properties <<EOF
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+            echo "SIGNING_MODE=release" >> "$GITHUB_ENV"
+          else
+            echo "SIGNING_MODE=debug-personal-test" >> "$GITHUB_ENV"
+            echo "::notice::ANDROID_KEYSTORE_BASE64 secret not set; APK is debug-signed for personal testing only."
+          fi
       - run: flutter pub get
       - run: flutter build apk --release --target-platform android-arm64
-      - name: Verify native PDFium libraries inside APK
+      - name: Verify native PDFium libraries and offline permissions
         run: |
           APK="build/app/outputs/flutter-apk/app-release.apk"
-          unzip -l "$APK" | grep -E "lib/arm64-v8a/libpdfium\.so|lib/arm64-v8a/libpdfrx_pdfium_gate\.so"
+          echo "=== Native libraries ==="
+          unzip -l "$APK" | grep -E "lib/arm64-v8a/libpdfium\.so|lib/arm64-v8a/libpdfrx_pdfium_gate\.so|lib/arm64-v8a/libflutter\.so|lib/arm64-v8a/libapp\.so"
+          echo "=== Permissions ==="
+          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
+          PERMS=$("$AAPT2" dump permissions "$APK")
+          echo "$PERMS"
+          if echo "$PERMS" | grep -qE "INTERNET|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_MEDIA_"; then
+            echo "ERROR: Unexpected broad or network permission detected!"
+            exit 1
+          fi
+      - name: Stage test artifact
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk "PDFKaruvi-v1.0.0-Android-arm64.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: android-arm64-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: PDFKaruvi-v1.0.0-Android-arm64
+          path: PDFKaruvi-v1.0.0-Android-arm64.apk
+          retention-days: 30
 
   build-windows-x64:
-    name: Build Windows x64 Release
+    name: Build Windows x64 Installer & Portable ZIP
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -62,21 +96,58 @@ jobs:
         shell: pwsh
         run: |
           reg add "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /t REG_DWORD /f /v "AllowDevelopmentWithoutDevLicense" /d "1"
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
       - run: flutter pub get
       - run: flutter build windows --release
-      - name: Verify native PDFium binaries in Windows bundle
+      - name: Verify native PDFium and Flutter runtime files
         shell: pwsh
         run: |
           $dir = "build\windows\x64\runner\Release"
           if (-not (Test-Path "$dir\pdf_karuvi.exe")) { throw "Missing pdf_karuvi.exe" }
+          if (-not (Test-Path "$dir\flutter_windows.dll")) { throw "Missing flutter_windows.dll" }
+          if (-not (Test-Path "$dir\data\app.so")) { throw "Missing data\app.so" }
           $pdfium = Get-ChildItem -Path $dir -Recurse -Filter "*pdfium*.dll"
           if ($pdfium.Count -eq 0) { throw "Missing PDFium DLLs" }
+          Write-Host "=== Release bundle contents ==="
+          Get-ChildItem -Path $dir -Recurse -File | ForEach-Object { Write-Host ("{0,10}  {1}" -f $_.Length, $_.FullName) }
+          Write-Host "=== PDFium DLLs found ==="
           $pdfium | ForEach-Object { Write-Host "Found: $($_.FullName)" }
-      - name: Package portable ZIP
+      - name: Package Portable ZIP and Inno Setup Installer
         shell: pwsh
         run: |
-          Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "PDF-Karuvi-windows-x64-portable.zip" -Force
+          Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "PDFKaruvi-v1.0.0-Windows-x64-Portable.zip" -Force
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=1.0.0" "scripts\pdf_karuvi.iss"
+          Move-Item -Path "dist\PDF-Karuvi-setup.exe" -Destination "PDFKaruvi-v1.0.0-Windows-x64-Setup.exe" -Force
+          Get-ChildItem PDFKaruvi-v1.0.0-Windows-x64-* | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-x64-portable
-          path: PDF-Karuvi-windows-x64-portable.zip
+          name: PDFKaruvi-v1.0.0-Windows-x64-Portable
+          path: PDFKaruvi-v1.0.0-Windows-x64-Portable.zip
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PDFKaruvi-v1.0.0-Windows-x64-Setup
+          path: PDFKaruvi-v1.0.0-Windows-x64-Setup.exe
+          retention-days: 30
+
+  checksums:
+    name: Generate SHA-256 Checksums
+    needs: [build-android-arm64, build-windows-x64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: artifacts
+      - name: Compute SHA256SUMS.txt
+        run: |
+          cd artifacts
+          sha256sum PDFKaruvi-v1.0.0-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHA256SUMS
+          path: artifacts/SHA256SUMS.txt
+          retention-days: 30

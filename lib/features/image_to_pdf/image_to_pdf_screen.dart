@@ -126,7 +126,7 @@ class _ImageToPdfScreenState extends ConsumerState<ImageToPdfScreen> {
       await showExportSuccess(context, ref, result);
     } else {
       final err = ref.read(exportCoordinatorProvider).lastFailure;
-      if (err != null) showErrorSnackBar(context, err.message);
+      if (err != null) showFailureOrCancelSnackBar(context, err);
     }
   }
 

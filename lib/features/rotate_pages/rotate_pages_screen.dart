@@ -144,7 +144,7 @@ class _RotatePagesScreenState extends ConsumerState<RotatePagesScreen> {
       await showExportSuccess(context, ref, result);
     } else {
       final err = ref.read(exportCoordinatorProvider).lastFailure;
-      if (err != null) showErrorSnackBar(context, err.message);
+      if (err != null) showFailureOrCancelSnackBar(context, err);
     }
   }
 
@@ -209,12 +209,7 @@ class _RotatePagesScreenState extends ConsumerState<RotatePagesScreen> {
                         )
                       : ToolWorkspaceLayout(
                           banners: [
-                            SignatureWarningBanner(
-                              signatureCount: s.metadata.signatureCount,
-                            ),
-                            OutlineNoticeBanner(
-                              hasOutline: s.metadata.hasOutline,
-                            ),
+                            DocumentFidelityNoticeBanner.fromMetadata(s.metadata),
                           ],
                           content: _buildGrid(s),
                           inspector: _buildInspector(s, canExport),

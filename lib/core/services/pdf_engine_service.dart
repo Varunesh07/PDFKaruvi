@@ -1,6 +1,8 @@
+import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ffi/ffi.dart' as pkg_ffi;
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:pdfium_dart/pdfium_dart.dart' as pdfium_dart;
@@ -12,12 +14,16 @@ import '../utils/image_layout_math.dart';
 import 'thumbnail_cache_service.dart';
 
 /// Single gateway for all PDFium-backed operations (loading, metadata,
-/// thumbnails, rendering, signature detection, and structural export).
+/// thumbnails, rendering, signature/form/metadata detection, and structural export).
 ///
 /// IMPORTANT: Every structural export (Merge, Split, Extract, Remove, Reorder,
 /// Rotate) ALWAYS builds into a fresh [PdfDocument.createNew()] document to
 /// prevent the confirmed `pdfrx_engine 0.11.1` in-place trailing-page deletion
 /// bug (`_DocumentPageArranger.doShufflePagesInPlace`).
+///
+/// Note on metadata preservation: PDFium exposes read-only `FPDF_GetMetaText`
+/// and does not provide a metadata writer C API. Accordingly, PDF Karuvi
+/// detects metadata so it can warn users rather than mutating raw PDF streams.
 class PdfEngineService {
   PdfEngineService({ThumbnailCacheService? thumbnailCache})
     : _thumbnailCache = thumbnailCache ?? ThumbnailCacheService();
@@ -55,7 +61,8 @@ class PdfEngineService {
   }
 
   /// Extracts lightweight metadata including page dimensions, base rotations,
-  /// bookmark/outline presence, and digital signature count.
+  /// bookmark/outline presence, interactive form type, Info metadata, and
+  /// digital signature count.
   Future<PdfDocMetadata> extractMetadata(
     PdfDocument doc, {
     required String filePath,
@@ -64,15 +71,25 @@ class PdfEngineService {
     final sizeBytes = await file.exists() ? await file.length() : 0;
 
     var sigCount = 0;
+    var formType = 0;
+    String? title;
+    String? author;
+    String? subject;
+    String? keywords;
+
     try {
       await doc.useNativeDocumentHandle((nativeDoc) {
         final lib = pdfium_dart.getPdfium();
-        sigCount = lib.FPDF_GetSignatureCount(
-          pdfium_dart.FPDF_DOCUMENT.fromAddress(nativeDoc),
-        );
+        final handle = pdfium_dart.FPDF_DOCUMENT.fromAddress(nativeDoc);
+        sigCount = lib.FPDF_GetSignatureCount(handle);
+        formType = lib.FPDF_GetFormType(handle);
+        title = _readMetaText(lib, handle, 'Title');
+        author = _readMetaText(lib, handle, 'Author');
+        subject = _readMetaText(lib, handle, 'Subject');
+        keywords = _readMetaText(lib, handle, 'Keywords');
       });
     } catch (_) {
-      // Non-fatal if signature inspection is unavailable on a mock/backend.
+      // Non-fatal if low-level inspection is unavailable on a mock/backend.
       sigCount = 0;
     }
 
@@ -91,6 +108,13 @@ class PdfEngineService {
       for (final pg in doc.pages) pg.rotation.index * 90,
     ];
 
+    final formTypeLabel = switch (formType) {
+      1 => 'AcroForm',
+      2 => 'XFA (full)',
+      3 => 'XFA (foreground)',
+      _ => null,
+    };
+
     return PdfDocMetadata(
       path: filePath,
       fileName: p.basename(filePath),
@@ -100,8 +124,53 @@ class PdfEngineService {
       pageRotations: pageRotations,
       signatureCount: sigCount < 0 ? 0 : sigCount,
       hasOutline: hasOutline,
+      hasFormFields: formType > 0,
+      formTypeLabel: formTypeLabel,
       isEncrypted: doc.isEncrypted,
+      title: title,
+      author: author,
+      subject: subject,
+      keywords: keywords,
     );
+  }
+
+  /// Reads a UTF-16LE document metadata entry via PDFium's `FPDF_GetMetaText`.
+  String? _readMetaText(
+    pdfium_dart.PDFium lib,
+    pdfium_dart.FPDF_DOCUMENT doc,
+    String tag,
+  ) {
+    final tagPtr = tag.toNativeUtf8();
+    try {
+      final needed = lib.FPDF_GetMetaText(
+        doc,
+        tagPtr.cast<ffi.Char>(),
+        ffi.nullptr,
+        0,
+      );
+      if (needed <= 2) return null; // empty string or UTF-16 null terminator only
+      final buf = pkg_ffi.calloc<ffi.Uint8>(needed);
+      try {
+        final written = lib.FPDF_GetMetaText(
+          doc,
+          tagPtr.cast<ffi.Char>(),
+          buf.cast<ffi.Void>(),
+          needed,
+        );
+        if (written <= 2) return null;
+        final unitCount = (written - 2) ~/ 2;
+        if (unitCount <= 0) return null;
+        final units = buf.cast<ffi.Uint16>().asTypedList(unitCount);
+        final text = String.fromCharCodes(units).trim();
+        return text.isEmpty ? null : text;
+      } finally {
+        pkg_ffi.calloc.free(buf);
+      }
+    } catch (_) {
+      return null;
+    } finally {
+      pkg_ffi.calloc.free(tagPtr);
+    }
   }
 
   /// Inspects a PDF path by opening it temporarily and disposing cleanly.

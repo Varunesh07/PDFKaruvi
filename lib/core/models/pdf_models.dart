@@ -65,9 +65,13 @@ class PdfDocMetadata {
     required this.pageRotations,
     this.signatureCount = 0,
     this.hasOutline = false,
+    this.hasFormFields = false,
+    this.formTypeLabel,
     this.isEncrypted = false,
     this.title,
     this.author,
+    this.subject,
+    this.keywords,
   });
 
   final String path;
@@ -83,11 +87,21 @@ class PdfDocMetadata {
 
   final int signatureCount;
   final bool hasOutline;
+  final bool hasFormFields;
+  final String? formTypeLabel;
   final bool isEncrypted;
   final String? title;
   final String? author;
+  final String? subject;
+  final String? keywords;
 
   bool get isDigitallySigned => signatureCount > 0;
+
+  bool get hasMetadata =>
+      (title?.isNotEmpty ?? false) ||
+      (author?.isNotEmpty ?? false) ||
+      (subject?.isNotEmpty ?? false) ||
+      (keywords?.isNotEmpty ?? false);
 }
 
 /// Declarative reference to a page within an opened source PDF document.
@@ -216,6 +230,7 @@ class ExportResult {
     required this.elapsed,
     this.primaryDirectory,
     this.isZip = false,
+    this.notes = const [],
   });
 
   final String toolName;
@@ -226,6 +241,7 @@ class ExportResult {
   final Duration elapsed;
   final String? primaryDirectory;
   final bool isZip;
+  final List<String> notes;
 
   String get primaryPath => outputPaths.first;
 }

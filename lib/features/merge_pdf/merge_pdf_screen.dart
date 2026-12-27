@@ -38,8 +38,6 @@ class _MergePdfScreenState extends ConsumerState<MergePdfScreen> {
 
   int get _totalPages => _items.fold(0, (sum, i) => sum + i.meta.pageCount);
   int get _totalBytes => _items.fold(0, (sum, i) => sum + i.meta.fileSizeBytes);
-  int get _signedDocs => _items.where((i) => i.meta.isDigitallySigned).length;
-  bool get _anyOutline => _items.any((i) => i.meta.hasOutline);
 
   Future<void> _addFiles({List<String>? explicitPaths}) async {
     final fileAccess = ref.read(fileAccessServiceProvider);
@@ -144,7 +142,7 @@ class _MergePdfScreenState extends ConsumerState<MergePdfScreen> {
       await showExportSuccess(context, ref, result);
     } else {
       final err = ref.read(exportCoordinatorProvider).lastFailure;
-      if (err != null) showErrorSnackBar(context, err.message);
+      if (err != null) showFailureOrCancelSnackBar(context, err);
     }
   }
 
@@ -197,9 +195,9 @@ class _MergePdfScreenState extends ConsumerState<MergePdfScreen> {
                         )
                       : ToolWorkspaceLayout(
                           banners: [
-                            if (_signedDocs > 0)
-                              SignatureWarningBanner(signatureCount: _signedDocs),
-                            OutlineNoticeBanner(hasOutline: _anyOutline),
+                            DocumentFidelityNoticeBanner.fromMany(
+                              _items.map((e) => e.meta),
+                            ),
                           ],
                           content: FileDropZone(
                             allowedExtensions: const {'pdf'},

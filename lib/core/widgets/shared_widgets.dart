@@ -283,6 +283,99 @@ class SignatureWarningBanner extends StatelessWidget {
   }
 }
 
+/// Unified non-blocking notice summarizing PDF features that may be lost,
+/// flattened, or invalidated when writing a fresh restructured PDF.
+class DocumentFidelityNoticeBanner extends StatelessWidget {
+  const DocumentFidelityNoticeBanner({
+    super.key,
+    required this.signatureCount,
+    required this.hasFormFields,
+    required this.hasOutline,
+    required this.hasMetadata,
+  });
+
+  final int signatureCount;
+  final bool hasFormFields;
+  final bool hasOutline;
+  final bool hasMetadata;
+
+  factory DocumentFidelityNoticeBanner.fromMetadata(PdfDocMetadata meta) =>
+      DocumentFidelityNoticeBanner(
+        signatureCount: meta.signatureCount,
+        hasFormFields: meta.hasFormFields,
+        hasOutline: meta.hasOutline,
+        hasMetadata: meta.hasMetadata,
+      );
+
+  factory DocumentFidelityNoticeBanner.fromMany(
+    Iterable<PdfDocMetadata> metas,
+  ) {
+    var sigs = 0;
+    var forms = false;
+    var outline = false;
+    var metadata = false;
+    for (final m in metas) {
+      sigs += m.signatureCount;
+      if (m.hasFormFields) forms = true;
+      if (m.hasOutline) outline = true;
+      if (m.hasMetadata) metadata = true;
+    }
+    return DocumentFidelityNoticeBanner(
+      signatureCount: sigs,
+      hasFormFields: forms,
+      hasOutline: outline,
+      hasMetadata: metadata,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final warnings = <String>[
+      if (hasFormFields) 'interactive forms may not remain editable',
+      if (hasOutline) 'bookmarks/outlines are not copied',
+      if (hasMetadata) 'document metadata (title/author/subject) is not copied',
+    ];
+    if (signatureCount <= 0 && warnings.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (signatureCount > 0)
+          SignatureWarningBanner(signatureCount: signatureCount),
+        if (warnings.isNotEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainer,
+              border: Border(bottom: BorderSide(color: scheme.outline)),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.info_outline,
+                  size: 16,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Notice: ${warnings.join('; ')}. Original file stays intact.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// Subtle info notice when bookmarks/outlines are present on a PDF whose
 /// structural export creates a fresh PDF document.
 class OutlineNoticeBanner extends StatelessWidget {
@@ -445,82 +538,92 @@ Future<void> showPdfPagePreviewDialog({
   }
 
   var page = initialPage.clamp(1, doc.pages.length);
-  await showDialog<void>(
-    context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setState) {
-        final total = doc!.pages.length;
-        return Dialog(
-          insetPadding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760, maxHeight: 720),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Text('Page $page of $total'),
-                      IconButton(
-                        tooltip: 'Close preview',
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.of(ctx).pop(),
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: PdfThumbnailTile(
-                      engine: engine,
-                      document: doc,
-                      cacheDocumentId: 'preview_$filePath',
-                      oneBasedPage: page,
-                      maxDimension: 1000,
-                    ),
-                  ),
-                ),
-                if (total > 1) ...[
-                  const Divider(),
+  try {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) {
+          final total = doc!.pages.length;
+          return Dialog(
+            insetPadding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760, maxHeight: 720),
+              child: Column(
+                children: [
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        IconButton(
-                          tooltip: 'Previous page',
-                          onPressed: page > 1 ? () => setState(() => page--) : null,
-                          icon: const Icon(Icons.chevron_left),
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        const SizedBox(width: 8),
-                        Text('$page / $total'),
-                        const SizedBox(width: 8),
+                        Text('Page $page of $total'),
                         IconButton(
-                          tooltip: 'Next page',
-                          onPressed: page < total ? () => setState(() => page++) : null,
-                          icon: const Icon(Icons.chevron_right),
+                          tooltip: 'Close preview',
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.of(ctx).pop(),
                         ),
                       ],
                     ),
                   ),
+                  const Divider(),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: PdfThumbnailTile(
+                        engine: engine,
+                        document: doc,
+                        cacheDocumentId: 'preview_$filePath',
+                        oneBasedPage: page,
+                        maxDimension: 1000,
+                      ),
+                    ),
+                  ),
+                  if (total > 1) ...[
+                    const Divider(),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          IconButton(
+                            tooltip: 'Previous page',
+                            onPressed: page > 1
+                                ? () => setState(() => page--)
+                                : null,
+                            icon: const Icon(Icons.chevron_left),
+                          ),
+                          const SizedBox(width: 8),
+                          Text('$page / $total'),
+                          const SizedBox(width: 8),
+                          IconButton(
+                            tooltip: 'Next page',
+                            onPressed: page < total
+                                ? () => setState(() => page++)
+                                : null,
+                            icon: const Icon(Icons.chevron_right),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        );
-      },
-    ),
-  );
-  await doc.dispose();
+          );
+        },
+      ),
+    );
+  } finally {
+    await doc.dispose();
+  }
 }
 
 /// Prompts user before overwriting an existing file.
@@ -719,6 +822,24 @@ class ExportSuccessScreen extends StatelessWidget {
                         style: theme.textTheme.bodySmall,
                       ),
                     ),
+                    if (result.notes.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: Colors.amber.shade700.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Text(
+                          result.notes.join('\n'),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 20),
                     Wrap(
                       spacing: 10,
@@ -731,6 +852,36 @@ class ExportSuccessScreen extends StatelessWidget {
                                 fileAccess.openFile(result.primaryPath),
                             icon: const Icon(Icons.open_in_new, size: 18),
                             label: const Text('Open File'),
+                          ),
+                        if (result.outputPaths.length == 1)
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              final ext = result.isZip
+                                  ? 'zip'
+                                  : result.primaryPath
+                                      .split('.')
+                                      .last
+                                      .toLowerCase();
+                              final mime = switch (ext) {
+                                'zip' => 'application/zip',
+                                'png' => 'image/png',
+                                'jpg' || 'jpeg' => 'image/jpeg',
+                                _ => 'application/pdf',
+                              };
+                              final saved = await fileAccess.saveStagedViaPicker(
+                                stagingPath: result.primaryPath,
+                                suggestedName: result.primaryPath
+                                    .split(Platform.pathSeparator)
+                                    .last,
+                                extension: ext,
+                                mimeType: mime,
+                              );
+                              if (saved != null && context.mounted) {
+                                showInfoSnackBar(context, 'Saved copy to $saved');
+                              }
+                            },
+                            icon: const Icon(Icons.save_alt_outlined, size: 18),
+                            label: const Text('Save As…'),
                           ),
                         if (isWindows)
                           OutlinedButton.icon(
@@ -766,6 +917,15 @@ class ExportSuccessScreen extends StatelessWidget {
   }
 }
 
+void showInfoSnackBar(BuildContext context, String message) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(message),
+      behavior: SnackBarBehavior.floating,
+    ),
+  );
+}
+
 void showErrorSnackBar(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
@@ -774,4 +934,13 @@ void showErrorSnackBar(BuildContext context, String message) {
       behavior: SnackBarBehavior.floating,
     ),
   );
+}
+
+void showFailureOrCancelSnackBar(BuildContext context, Object failure) {
+  final text = failure.toString();
+  if (text.toLowerCase().contains('cancelled')) {
+    showInfoSnackBar(context, text);
+  } else {
+    showErrorSnackBar(context, text);
+  }
 }

@@ -89,6 +89,27 @@ class _PdfToImageScreenState extends ConsumerState<PdfToImageScreen> {
       if (folderTargetPath == null || !mounted) return;
     }
 
+    final fileAccess = ref.read(fileAccessServiceProvider);
+
+    if (!_exportAsZip && folderTargetPath != null) {
+      final expectedNames = OutputNamingService.deduplicateNames([
+        for (final pg in pages)
+          OutputNamingService.renderedImageName(
+            baseFileName: s.metadata.fileName,
+            oneBasedPage: pg,
+            totalPages: s.metadata.pageCount,
+            extension: _format.extension,
+          ),
+      ]);
+      final collisions = await fileAccess.findExistingFiles([
+        for (final name in expectedNames) p.join(folderTargetPath, name),
+      ]);
+      if (collisions.isNotEmpty && mounted) {
+        final ok = await confirmOverwriteDialog(context, collisions.first);
+        if (!ok) return;
+      }
+    }
+
     final options = PdfToImageOptions(
       format: _format,
       dpi: _dpi,
@@ -96,7 +117,6 @@ class _PdfToImageScreenState extends ConsumerState<PdfToImageScreen> {
     );
     final service = ref.read(pdfToImageServiceProvider);
     final zipService = ref.read(zipArchiveServiceProvider);
-    final fileAccess = ref.read(fileAccessServiceProvider);
     final temp = ref.read(tempFileManagerProvider);
     final coordinator = ref.read(exportCoordinatorProvider.notifier);
 
@@ -115,6 +135,12 @@ class _PdfToImageScreenState extends ConsumerState<PdfToImageScreen> {
             cancelToken: token,
           );
           if (token.isCancelled) throw const OperationCancelledFailure();
+
+          final notes = rendered.anyClamped
+              ? const [
+                  'One or more oversized pages were capped to 6000 px on the longest edge to keep memory safe.',
+                ]
+              : const <String>[];
 
           if (_exportAsZip && zipTargetPath != null) {
             final zipOut = zipTargetPath;
@@ -140,6 +166,7 @@ class _PdfToImageScreenState extends ConsumerState<PdfToImageScreen> {
               elapsed: sw.elapsed,
               primaryDirectory: p.dirname(zipOut),
               isZip: true,
+              notes: notes,
             );
           }
 
@@ -164,6 +191,7 @@ class _PdfToImageScreenState extends ConsumerState<PdfToImageScreen> {
             itemLabel: '${_format.label} images',
             elapsed: sw.elapsed,
             primaryDirectory: destDir.path,
+            notes: notes,
           );
         }, tag: 'pdf2img');
       },
@@ -174,7 +202,7 @@ class _PdfToImageScreenState extends ConsumerState<PdfToImageScreen> {
       await showExportSuccess(context, ref, result);
     } else {
       final err = ref.read(exportCoordinatorProvider).lastFailure;
-      if (err != null) showErrorSnackBar(context, err.message);
+      if (err != null) showFailureOrCancelSnackBar(context, err);
     }
   }
 

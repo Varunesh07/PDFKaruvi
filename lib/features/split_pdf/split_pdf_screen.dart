@@ -122,6 +122,16 @@ class _SplitPdfScreenState extends ConsumerState<SplitPdfScreen> {
       groups.map((g) => g.suggestedFileName).toList(),
     );
 
+    if (!_exportAsZip && folderTargetPath != null) {
+      final collisions = await fileAccess.findExistingFiles([
+        for (final name in uniqueNames) p.join(folderTargetPath, name),
+      ]);
+      if (collisions.isNotEmpty && mounted) {
+        final ok = await confirmOverwriteDialog(context, collisions.first);
+        if (!ok) return;
+      }
+    }
+
     final result = await coordinator.run(
       toolName: 'Split PDF',
       task: (report, token) async {
@@ -216,7 +226,7 @@ class _SplitPdfScreenState extends ConsumerState<SplitPdfScreen> {
       await showExportSuccess(context, ref, result);
     } else {
       final err = ref.read(exportCoordinatorProvider).lastFailure;
-      if (err != null) showErrorSnackBar(context, err.message);
+      if (err != null) showFailureOrCancelSnackBar(context, err);
     }
   }
 
@@ -269,12 +279,7 @@ class _SplitPdfScreenState extends ConsumerState<SplitPdfScreen> {
                         )
                       : ToolWorkspaceLayout(
                           banners: [
-                            SignatureWarningBanner(
-                              signatureCount: s.metadata.signatureCount,
-                            ),
-                            OutlineNoticeBanner(
-                              hasOutline: s.metadata.hasOutline,
-                            ),
+                            DocumentFidelityNoticeBanner.fromMetadata(s.metadata),
                           ],
                           content: _buildThumbnails(s),
                           inspector: _buildControls(s, canExport, isMobile: false),

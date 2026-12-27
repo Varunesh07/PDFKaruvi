@@ -337,10 +337,20 @@ void main() {
     // ignore: avoid_print
     print(
       'FIDELITY_CATALOG: '
-      'srcTitle=${srcStr.contains('PDF Karuvi Fidelity Fixture')}->outTitle=${outStr.contains('PDF Karuvi Fidelity Fixture')}, '
+      'srcTitle=${srcMeta.title}->outTitle=${outMeta.title}, '
+      'srcAuthor=${srcMeta.author}->outAuthor=${outMeta.author}, '
+      'srcForm=${srcMeta.formTypeLabel}->outForm=${outMeta.formTypeLabel}, '
       'srcAcroForm=${srcStr.contains('/AcroForm')}->outAcroForm=${outStr.contains('/AcroForm')}',
     );
 
+    expect(srcMeta.hasOutline, isTrue);
+    expect(srcMeta.hasMetadata, isTrue);
+    expect(srcMeta.title, 'PDF Karuvi Fidelity Fixture');
+    expect(srcMeta.author, 'PDF Karuvi QA Suite');
+    expect(srcMeta.hasFormFields, isTrue);
+    expect(outMeta.hasOutline, isFalse);
+    expect(outMeta.hasMetadata, isFalse);
+    expect(outMeta.hasFormFields, isFalse);
     expect(outMeta.pageCount, 5);
     expect(outTexts[0], contains('FIDELITY_PAGE_01'));
     expect(outTexts[3], contains('FIDELITY_PAGE_04'));
